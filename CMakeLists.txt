@@ -12,7 +12,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 # ---- Simulation core: pure C++, no rendering dependency ----
-add_library(sim sim/flock.cpp)
+add_library(sim sim/flock.cpp sim/grid.cpp)
 target_include_directories(sim PUBLIC sim)
 target_compile_options(sim PRIVATE -Wall -Wextra -Wpedantic)
 
