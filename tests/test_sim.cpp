@@ -52,6 +52,16 @@ void testDeterminism() {
     std::puts("ok  determinism");
 }
 
+// Large enough that parallelFor really uses several threads, and long enough to cross
+// several memory reorders. Threads must not change a single bit of the result.
+void testDeterminismWithThreads() {
+    Flock a(6000, 9, defaultParams(6000)), b(6000, 9, defaultParams(6000));
+    run(a, 120);
+    run(b, 120);
+    assert(a.px == b.px && a.vy == b.vy && a.crowding == b.crowding);
+    std::puts("ok  determinism with threads + reordering");
+}
+
 void testDifferentSeedsDiffer() {
     Flock a(100, 1), b(100, 2);
     assert(a.px != b.px);
@@ -156,6 +166,7 @@ void testDefaultsWithinParamRanges() {
 
 int main() {
     testDeterminism();
+    testDeterminismWithThreads();
     testDifferentSeedsDiffer();
     testInvariants();
     testGridMatchesBruteForce();

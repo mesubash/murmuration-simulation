@@ -4,6 +4,8 @@
 #include <cmath>
 #include <random>
 
+#include "parallel.hpp"
+
 namespace {
 
 // Grid cell size for the k-nearest search: roughly the k-th neighbor distance in a dense
@@ -69,9 +71,13 @@ void Flock::step(float dt) {
         centerZ_ = static_cast<float>(sz / n);
     }
 
-    // ---- Phase 1: accelerations from the CURRENT state (no bird moves yet) ----
+    // ---- Phase 1: accelerations from the CURRENT state (no bird moves yet), in parallel ----
     // Computing everything before moving anyone keeps the result independent of array order.
-    for (int i = 0; i < n; ++i) accelerate(i);
+    // It also makes threading safe without locks: accelerate(i) only reads shared state and
+    // writes slot i, so chunks of birds can run on different cores.
+    parallelFor(n, [this](int begin, int end) {
+        for (int i = begin; i < end; ++i) accelerate(i);
+    });
 
     // ---- Phase 2: integrate (semi-implicit Euler: velocity first, then position) ----
     const Params& p = params;
