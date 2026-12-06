@@ -26,6 +26,12 @@ public:
                 }
     }
 
+    // Find the k nearest birds to bird `self` (excluding itself), searching at most
+    // `maxRing` rings of cells outward. Writes indices to out[] and squared distances to
+    // outD2[], nearest first. Returns how many were found (< k only for isolated birds).
+    int kNearest(int self, const float* px, const float* py, const float* pz, int k, int* out,
+                 float* outD2, int maxRing = 3) const;
+
     // Bird indices grouped by cell (used to reorder memory in Stage 3).
     const std::vector<int>& sortedIndices() const { return sorted_; }
     float cellSize() const { return cellSize_; }
