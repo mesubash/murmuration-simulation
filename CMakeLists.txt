@@ -11,12 +11,35 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+if(EMSCRIPTEN)
+  add_compile_options(-msimd128)       # let the compiler use WebAssembly SIMD
+endif()
+
 # ---- Simulation core: pure C++, no rendering dependency ----
 add_library(sim sim/flock.cpp sim/grid.cpp)
 target_include_directories(sim PUBLIC sim)
 target_compile_options(sim PRIVATE -Wall -Wextra -Wpedantic)
-find_package(Threads REQUIRED)                       # std::thread (needed explicitly on Linux)
-target_link_libraries(sim PUBLIC Threads::Threads)
+if(NOT EMSCRIPTEN)                                   # the web build runs single-threaded
+  find_package(Threads REQUIRED)                     # std::thread (needed explicitly on Linux)
+  target_link_libraries(sim PUBLIC Threads::Threads)
+endif()
+
+# ---- WebAssembly module (emcmake only) ----
+if(EMSCRIPTEN)
+  add_executable(sim_wasm sim/api.cpp)
+  target_link_libraries(sim_wasm PRIVATE sim)
+  set_target_properties(sim_wasm PROPERTIES
+    OUTPUT_NAME sim                                         # -> sim.js + sim.wasm
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/web/src/wasm)
+  target_link_options(sim_wasm PRIVATE
+    -O3
+    -sMODULARIZE=1                  # export a factory function instead of a global
+    -sEXPORT_ES6=1                  # as an ES module: import createSim from './sim.js'
+    -sENVIRONMENT=web
+    -sALLOW_MEMORY_GROWTH=1
+    -sEXPORTED_RUNTIME_METHODS=HEAPF32,UTF8ToString)
+  return()                          # tests, bench and viewer are native-only
+endif()
 
 # ---- Tests ----
 enable_testing()
