@@ -1,1 +1,19 @@
+# Local-only planning docs
 docs/
+
+# Build output
+build/
+build-*/
+compile_commands.json
+.cache/
+
+# Web (Stage 4)
+node_modules/
+dist/
+web/src/wasm/*.js
+web/src/wasm/*.wasm
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
