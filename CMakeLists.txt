@@ -15,6 +15,8 @@ endif()
 add_library(sim sim/flock.cpp sim/grid.cpp)
 target_include_directories(sim PUBLIC sim)
 target_compile_options(sim PRIVATE -Wall -Wextra -Wpedantic)
+find_package(Threads REQUIRED)                       # std::thread (needed explicitly on Linux)
+target_link_libraries(sim PUBLIC Threads::Threads)
 
 # ---- Tests ----
 enable_testing()

@@ -110,8 +110,11 @@ struct Flock {
 private:
     void accelerate(int i); // phase 1 for one bird
     void movePredator(float dt);
+    void reorderByCell(); // permute bird arrays into grid-cell order (cache locality)
 
     Grid grid_;
     Wind wind_;
     float centerX_ = 0, centerY_ = 0, centerZ_ = 0; // flock centroid, the predator's target
+    std::vector<float> scratch_; // reused buffer for reorderByCell()
+    int steps_ = 0;              // steps taken, to schedule reorders
 };

@@ -4,11 +4,16 @@
 #include <cmath>
 #include <random>
 
+#include "parallel.hpp"
+
 namespace {
 
 // Grid cell size for the k-nearest search: roughly the k-th neighbor distance in a dense
 // flock. Any value is correct; this one just keeps the search to 1-2 rings.
 constexpr float kCellSize = 2.0f;
+
+// How often (in steps) birds are re-sorted in memory by grid cell.
+constexpr int kReorderEvery = 30;
 
 // Scale (x, y, z) so its length lies in [lo, hi]. Zero vectors are left alone.
 void clampLength(float& x, float& y, float& z, float lo, float hi) {
@@ -52,6 +57,15 @@ Flock::Flock(int count, std::uint32_t seed, const Params& p) : params(p), wind_(
 
 void Flock::step(float dt) {
     const int n = size();
+
+    // Every so often, reorder the birds in memory so that birds close in space are also
+    // close in the arrays. Neighbor lookups then hit the CPU cache instead of RAM.
+    if (steps_ % kReorderEvery == 0) {
+        grid_.build(px.data(), py.data(), pz.data(), n, kCellSize);
+        reorderByCell();
+    }
+    ++steps_;
+
     // Bucket birds by cell so each bird finds its k nearest neighbors by searching nearby
     // cells only, instead of the whole flock.
     grid_.build(px.data(), py.data(), pz.data(), n, kCellSize);
@@ -69,9 +83,13 @@ void Flock::step(float dt) {
         centerZ_ = static_cast<float>(sz / n);
     }
 
-    // ---- Phase 1: accelerations from the CURRENT state (no bird moves yet) ----
+    // ---- Phase 1: accelerations from the CURRENT state (no bird moves yet), in parallel ----
     // Computing everything before moving anyone keeps the result independent of array order.
-    for (int i = 0; i < n; ++i) accelerate(i);
+    // It also makes threading safe without locks: accelerate(i) only reads shared state and
+    // writes slot i, so chunks of birds can run on different cores.
+    parallelFor(n, [this](int begin, int end) {
+        for (int i = begin; i < end; ++i) accelerate(i);
+    });
 
     // ---- Phase 2: integrate (semi-implicit Euler: velocity first, then position) ----
     const Params& p = params;
@@ -87,6 +105,18 @@ void Flock::step(float dt) {
 
     movePredator(dt);
     time += dt;
+}
+
+// Permute the bird arrays into grid-cell order. Bird indices change, but nothing depends
+// on a bird keeping its index (the predator chases the centroid, the viewer redraws all).
+void Flock::reorderByCell() {
+    const std::vector<int>& order = grid_.sortedIndices();
+    const int n = size();
+    for (std::vector<float>* v : {&px, &py, &pz, &vx, &vy, &vz}) {
+        scratch_.resize(n);
+        for (int k = 0; k < n; ++k) scratch_[k] = (*v)[order[k]]; // gather in cell order
+        v->swap(scratch_); // O(1): swaps buffers, old data becomes the next scratch
+    }
 }
 
 void Flock::accelerate(int i) {
