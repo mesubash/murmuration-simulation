@@ -1,0 +1,21 @@
+{
+  "name": "murmuration-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "wasm": "emcmake cmake -S .. -B ../build-web -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build ../build-web --target sim_wasm",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "lil-gui": "^0.21.0",
+    "three": "^0.187.0"
+  }
+}
