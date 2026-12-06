@@ -12,6 +12,9 @@ namespace {
 // flock. Any value is correct; this one just keeps the search to 1-2 rings.
 constexpr float kCellSize = 2.0f;
 
+// How often (in steps) birds are re-sorted in memory by grid cell.
+constexpr int kReorderEvery = 30;
+
 // Scale (x, y, z) so its length lies in [lo, hi]. Zero vectors are left alone.
 void clampLength(float& x, float& y, float& z, float lo, float hi) {
     const float len = std::sqrt(x * x + y * y + z * z);
@@ -54,6 +57,15 @@ Flock::Flock(int count, std::uint32_t seed, const Params& p) : params(p), wind_(
 
 void Flock::step(float dt) {
     const int n = size();
+
+    // Every so often, reorder the birds in memory so that birds close in space are also
+    // close in the arrays. Neighbor lookups then hit the CPU cache instead of RAM.
+    if (steps_ % kReorderEvery == 0) {
+        grid_.build(px.data(), py.data(), pz.data(), n, kCellSize);
+        reorderByCell();
+    }
+    ++steps_;
+
     // Bucket birds by cell so each bird finds its k nearest neighbors by searching nearby
     // cells only, instead of the whole flock.
     grid_.build(px.data(), py.data(), pz.data(), n, kCellSize);
@@ -93,6 +105,18 @@ void Flock::step(float dt) {
 
     movePredator(dt);
     time += dt;
+}
+
+// Permute the bird arrays into grid-cell order. Bird indices change, but nothing depends
+// on a bird keeping its index (the predator chases the centroid, the viewer redraws all).
+void Flock::reorderByCell() {
+    const std::vector<int>& order = grid_.sortedIndices();
+    const int n = size();
+    for (std::vector<float>* v : {&px, &py, &pz, &vx, &vy, &vz}) {
+        scratch_.resize(n);
+        for (int k = 0; k < n; ++k) scratch_[k] = (*v)[order[k]]; // gather in cell order
+        v->swap(scratch_); // O(1): swaps buffers, old data becomes the next scratch
+    }
 }
 
 void Flock::accelerate(int i) {
