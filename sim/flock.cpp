@@ -41,12 +41,15 @@ Flock::Flock(int count, std::uint32_t seed, const Params& p) : params(p) {
     }
 }
 
-// ponytail: O(n^2) brute force, fine up to ~2k birds. Stage 1 replaces it with a spatial grid.
 void Flock::step(float dt) {
     const int n = size();
     const Params& p = params;
     const float r2 = p.radius * p.radius;
     const float sep2 = p.sepRadius * p.sepRadius;
+
+    // Bucket birds into cells as wide as the neighbor radius, so each bird only has to
+    // check the 3x3x3 block of cells around it instead of the whole flock.
+    grid_.build(px.data(), py.data(), pz.data(), n, p.radius);
 
     // ---- Phase 1: accelerations from the CURRENT state (no bird moves yet) ----
     // Computing everything before moving anyone keeps the result independent of array order.
@@ -56,13 +59,13 @@ void Flock::step(float dt) {
         float sx = 0, sy = 0, sz = 0;    // separation push
         int neighbors = 0;
 
-        for (int j = 0; j < n; ++j) {
-            if (j == i) continue;
+        grid_.forEachNear(px[i], py[i], pz[i], [&](int j) {
+            if (j == i) return;
             const float dx = px[j] - px[i];
             const float dy = py[j] - py[i];
             const float dz = pz[j] - pz[i];
             const float d2 = dx * dx + dy * dy + dz * dz; // squared distance: no sqrt needed
-            if (d2 > r2) continue;
+            if (d2 > r2) return;
 
             ++neighbors;
             cx += px[j];
@@ -78,7 +81,7 @@ void Flock::step(float dt) {
                 sy -= dy / d2;
                 sz -= dz / d2;
             }
-        }
+        });
 
         float fx = 0, fy = 0, fz = 0;
         if (neighbors > 0) {

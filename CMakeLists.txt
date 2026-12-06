@@ -12,7 +12,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 # ---- Simulation core: pure C++, no rendering dependency ----
-add_library(sim sim/flock.cpp)
+add_library(sim sim/flock.cpp sim/grid.cpp)
 target_include_directories(sim PUBLIC sim)
 target_compile_options(sim PRIVATE -Wall -Wextra -Wpedantic)
 
@@ -21,6 +21,10 @@ enable_testing()
 add_executable(test_sim tests/test_sim.cpp)
 target_link_libraries(test_sim PRIVATE sim)
 add_test(NAME test_sim COMMAND test_sim)
+
+# ---- Benchmark: ms per simulation step at fixed bird counts ----
+add_executable(bench tests/bench.cpp)
+target_link_libraries(bench PRIVATE sim)
 
 # ---- Native viewer (raylib) ----
 option(BUILD_VIEWER "Build the raylib viewer" ON)
