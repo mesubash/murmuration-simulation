@@ -1,5 +1,5 @@
 #pragma once
-// The scene around the flock: dusk sky, sun glow, layered hills and the observer camera.
+// The scene around the flock: dusk sky, sun glow, layered hills and the camera views.
 // Shared by the viewer and the capture tool.
 #include <algorithm>
 #include <cmath>
@@ -46,30 +46,80 @@ inline void drawHills(int w, int h) {
     drawHillLayer(w, h, h * 0.935f, 12.0f * s, 0.0045f / s, 4.2f, kLand);
 }
 
-// Ground observer that turns their head to follow the flock (smoothed centroid).
-struct Observer {
+// Three ways to watch the flock, all zoomable with the mouse wheel:
+//   Ground  - a person standing in a field 250 m away; the wheel works like binoculars.
+//   Orbit   - circle the whole flock; drag to rotate, wheel to move in and out.
+//   CloseUp - ride along inside the flock next to a few birds; drag and wheel as Orbit.
+enum class View { Ground, Orbit, CloseUp };
+inline constexpr const char* kViewNames[] = {"ground", "orbit", "close-up"};
+
+struct CameraRig {
+    View view = View::Ground;
     Camera3D camera{};
-    Vector3 look{};
+    Vector3 center{};    // smoothed flock centroid
+    Vector3 closeLook{}; // point the close-up camera rides along with
+    float groundFov = 55.0f;
+    float yaw = 3.4f, pitch = 0.25f; // orbit / close-up direction (radians)
+    float orbitDistance = 320.0f, closeDistance = 18.0f;
     bool initialized = false;
 
-    void follow(const Flock& f, float dt) {
+    void update(const Flock& f, float dt) {
         Vector3 c{0, 0, 0};
-        for (int i = 0; i < f.size(); ++i) {
-            c.x += f.px[i];
-            c.y += f.py[i];
-            c.z += f.pz[i];
-        }
+        for (int i = 0; i < f.size(); ++i) c = Vector3Add(c, {f.px[i], f.py[i], f.pz[i]});
         c = Vector3Scale(c, 1.0f / static_cast<float>(std::max(1, f.size())));
         if (!initialized) {
-            look = c;
-            camera.position = {0.0f, 1.7f, -250.0f}; // standing in a field 250 m from the roost
+            center = closeLook = c;
             camera.up = {0.0f, 1.0f, 0.0f};
-            camera.fovy = 55.0f;
             camera.projection = CAMERA_PERSPECTIVE;
             initialized = true;
         }
-        look = Vector3Lerp(look, c, std::min(1.0f, dt * 0.8f)); // lazy head turn
-        camera.target = look;
+        center = Vector3Lerp(center, c, std::min(1.0f, dt * 0.8f)); // lazy head turn
+
+        // Close-up target: drift toward the nearest bird and move with it, so the camera
+        // stays among birds instead of in the (often empty) middle of the flock.
+        int nearest = 0;
+        float best = 1e30f;
+        for (int i = 0; i < f.size(); ++i) {
+            const float d = Vector3DistanceSqr(closeLook, {f.px[i], f.py[i], f.pz[i]});
+            if (d < best) best = d, nearest = i;
+        }
+        const Vector3 bird{f.px[nearest], f.py[nearest], f.pz[nearest]};
+        closeLook = Vector3Lerp(closeLook, bird, std::min(1.0f, dt * 3.0f));
+        closeLook = Vector3Add(closeLook, Vector3Scale({f.vx[nearest], f.vy[nearest], f.vz[nearest]}, dt));
+
+        // Mouse: wheel zooms, left-drag rotates (orbit and close-up).
+        const float wheel = GetMouseWheelMove();
+        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+            const Vector2 d = GetMouseDelta();
+            yaw -= d.x * 0.005f;
+            pitch = std::clamp(pitch + d.y * 0.005f, -1.4f, 1.4f);
+        }
+        switch (view) {
+        case View::Ground:
+            groundFov = std::clamp(groundFov * std::pow(0.9f, wheel), 5.0f, 80.0f);
+            camera.position = {0.0f, 1.7f, -250.0f};
+            camera.target = center;
+            camera.fovy = groundFov;
+            break;
+        case View::Orbit:
+            orbitDistance = std::clamp(orbitDistance * std::pow(0.9f, wheel), 30.0f, 1500.0f);
+            place(center, orbitDistance);
+            break;
+        case View::CloseUp:
+            closeDistance = std::clamp(closeDistance * std::pow(0.9f, wheel), 3.0f, 120.0f);
+            place(closeLook, closeDistance);
+            break;
+        }
+    }
+
+private:
+    // Put the camera on a sphere around `target`, never below the ground.
+    void place(Vector3 target, float distance) {
+        const Vector3 dir{std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
+        camera.target = target;
+        camera.position = Vector3Add(target, Vector3Scale(dir, distance));
+        camera.position.y = std::max(camera.position.y, 1.0f);
+        camera.fovy = 55.0f;
     }
 };
 

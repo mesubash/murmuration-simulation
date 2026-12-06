@@ -57,35 +57,29 @@ int main(int argc, char** argv) {
     starlings::Renderer birds;
     birds.load();
 
-    // Default view: a person standing in a field watching the flock. C switches to a
-    // camera orbiting the roost.
-    scene::Observer observer;
-    Camera3D orbitCam = observer.camera;
-    orbitCam.position = {0.0f, 40.0f, -320.0f};
-    orbitCam.target = {0.0f, flock.params.roostHeight, 0.0f};
-    orbitCam.up = {0.0f, 1.0f, 0.0f};
-    orbitCam.fovy = 55.0f;
-    orbitCam.projection = CAMERA_PERSPECTIVE;
+    scene::CameraRig rig;
 
     float accumulator = 0.0f;
-    bool paused = false, orbit = false, panel = true;
+    bool paused = false, panel = true;
     int selected = 0;
 
     while (!WindowShouldClose()) {
         // ---- Input ----
         if (IsKeyPressed(KEY_SPACE)) paused = !paused;
-        if (IsKeyPressed(KEY_C)) orbit = !orbit;
+        if (IsKeyPressed(KEY_ONE)) rig.view = scene::View::Ground;
+        if (IsKeyPressed(KEY_TWO)) rig.view = scene::View::Orbit;
+        if (IsKeyPressed(KEY_THREE)) rig.view = scene::View::CloseUp;
+        if (IsKeyPressed(KEY_C)) rig.view = static_cast<scene::View>((static_cast<int>(rig.view) + 1) % 3);
         if (IsKeyPressed(KEY_TAB)) panel = !panel;
         if (IsKeyPressed(KEY_P)) printParams(flock.params);
         if (IsKeyPressed(KEY_R)) {
             const auto seed = static_cast<std::uint32_t>(GetRandomValue(0, 1'000'000));
             flock = Flock(count, seed, flock.params);
-            observer = {};
+            rig.initialized = false; // re-centre on the new flock
         }
         if (panel) updatePanel(flock.params, selected);
-        observer.follow(flock, GetFrameTime());
-        if (orbit) UpdateCamera(&orbitCam, CAMERA_ORBITAL);
-        const Camera3D& camera = orbit ? orbitCam : observer.camera;
+        rig.update(flock, GetFrameTime());
+        const Camera3D& camera = rig.camera;
 
         // ---- Simulation: fixed timestep ----
         if (!paused) {
@@ -109,8 +103,9 @@ int main(int argc, char** argv) {
         scene::drawHills(w, h);
 
         DrawFPS(14, 12);
-        DrawText(TextFormat("%d birds   SPACE pause  R reset  C camera  TAB panel  P print  F12 screenshot",
-                            flock.size()),
+        DrawText(TextFormat("%d birds   view: %s   1/2/3 or C views  wheel zoom  drag rotate   "
+                            "SPACE pause  R reset  TAB panel  P print",
+                            flock.size(), scene::kViewNames[static_cast<int>(rig.view)]),
                  14, 38, 16, RAYWHITE);
         if (panel) drawPanel(flock.params, selected);
         EndDrawing();
