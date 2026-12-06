@@ -1,27 +1,30 @@
-Murmuration Simulation
+# Murmuration Simulation
 
-A procedural bird flocking and collective-behavior simulator built with C++.
+A procedural bird-flocking and collective-behavior simulator written in C++.
 
-Exploring the fascinating world of starling murmurations through mathematics, artificial life, and computational graphics.
+It explores starling murmurations through mathematics and artificial life: the
+large-scale shapes emerge from simple local rules each bird follows, not from
+scripted animation.
 
-The goal is to build a high-performance simulation engine capable of generating diverse, organic flocking patterns using mathematical models and procedural techniques.
+## Planned features
 
-✨ Planned Features
-Boids-based flocking simulation
-Separation, alignment, and cohesion
-Procedural pattern generation
-Vector fields and noise-based movement
-2D and 3D simulations
-CPU and GPU optimization
-Interactive WebAssembly visualization
-Configurable simulation parameters
-🛠️ Technology Stack
-C++20 — Simulation engine
-CMake — Build system
-Emscripten / WebAssembly — Browser execution
-Three.js — 3D visualization
-React + TypeScript — Web interface
-Vercel — Deployment
-🚀 Project Status
+- 3D boids flocking: separation, alignment, cohesion
+- Topological neighbors (~7 nearest birds), as observed in real starlings
+- Predator avoidance, roost attraction, and curl-noise wind
+- Spatial grid and multithreading for 10k–50k birds
+- Native viewer (raylib)
+- Browser version via WebAssembly and Three.js (later stage)
 
-<kbd>Early Development · Planning
+## Tech stack
+
+| Part | Tech |
+|---|---|
+| Simulation engine | C++20 |
+| Build | CMake |
+| Native viewer | raylib |
+| Web (later) | Emscripten / WebAssembly, Three.js, Vite + TypeScript |
+| Hosting (optional) | Vercel |
+
+## Status
+
+**Early development, Stage 0 (working native boids).**
