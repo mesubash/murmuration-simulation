@@ -1,7 +1,10 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <vector>
+
+#include "grid.hpp"
 
 // Every tunable number lives here. Default member initializers are the starting values.
 struct Params {
@@ -15,7 +18,7 @@ struct Params {
     float sepRadius = 1.5f; // neighbors closer than this push each other away
 
     // Limits.
-    float minSpeed = 3.0f;  // birds can't hover, so they must turn instead of stopping
+    float minSpeed = 3.0f; // birds can't hover
     float maxSpeed = 8.0f;
     float maxForce = 20.0f; // max steering acceleration
 
@@ -24,9 +27,14 @@ struct Params {
     float boundsStiffness = 2.0f; // spring strength pulling escapees back
 };
 
+// Defaults scaled so bird density stays constant as the count grows.
+inline Params defaultParams(int count) {
+    Params p;
+    p.bounds = 30.0f * std::cbrt(static_cast<float>(count) / 1000.0f);
+    return p;
+}
+
 // The whole flock, stored as Struct-of-Arrays: bird i is (px[i], py[i], pz[i]) etc.
-// SoA keeps each attribute contiguous in memory: cache-friendly, easy to vectorize,
-// and later handed to JavaScript as one buffer without copying.
 struct Flock {
     Flock(int count, std::uint32_t seed, const Params& params = {});
 
@@ -39,4 +47,7 @@ struct Flock {
     std::vector<float> px, py, pz; // positions
     std::vector<float> vx, vy, vz; // velocities
     std::vector<float> ax, ay, az; // accelerations computed in the last step
+
+private:
+    Grid grid_;
 };

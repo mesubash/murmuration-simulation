@@ -12,10 +12,11 @@ int main(int argc, char** argv) {
     InitWindow(1280, 720, "Murmuration");
     SetTargetFPS(60);
 
-    Flock flock(count, 42);
+    // Density-scaled defaults: more birds get proportionally more space.
+    Flock flock(count, 42, defaultParams(count));
 
     Camera3D camera{};
-    camera.position = {0.0f, 20.0f, 80.0f};
+    camera.position = {0.0f, 0.6f * flock.params.bounds, 2.6f * flock.params.bounds};
     camera.target = {0.0f, 0.0f, 0.0f};
     camera.up = {0.0f, 1.0f, 0.0f};
     camera.fovy = 45.0f;
