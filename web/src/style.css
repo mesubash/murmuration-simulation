@@ -1,0 +1,36 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Dusk sky (same palette as the native viewer) with a soft sun glow under the horizon.
+   The WebGL canvas on top is transparent; the hills are an SVG drawn over it. */
+body {
+  background:
+    radial-gradient(circle 25vh at 62% 95%, rgb(255 225 160 / 0.55), transparent),
+    radial-gradient(circle 75vh at 62% 95%, rgb(255 185 120 / 0.3), transparent),
+    linear-gradient(to bottom, rgb(34 40 78) 0%, rgb(150 110 140) 55%, rgb(240 150 105) 100%);
+  font-family: system-ui, sans-serif;
+}
+
+canvas {
+  display: block;
+  touch-action: none; /* let pointer events drive the camera on touch screens */
+}
+
+#hills {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+#hint {
+  position: fixed;
+  left: 14px;
+  bottom: 12px;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 13px;
+  pointer-events: none;
+}
