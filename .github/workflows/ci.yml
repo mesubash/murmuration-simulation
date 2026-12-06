@@ -42,3 +42,21 @@ jobs:
         run: cmake --build build --parallel
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+      - name: Build WASM
+        run: |
+          emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web --target sim_wasm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build web app
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
