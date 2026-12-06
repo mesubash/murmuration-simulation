@@ -58,7 +58,7 @@ void testDeterminismWithThreads() {
     Flock a(6000, 9, defaultParams(6000)), b(6000, 9, defaultParams(6000));
     run(a, 120);
     run(b, 120);
-    assert(a.px == b.px && a.vy == b.vy && a.crowding == b.crowding);
+    assert(a.px == b.px && a.vy == b.vy && a.crowding == b.crowding && a.phase == b.phase);
     std::puts("ok  determinism with threads + reordering");
 }
 

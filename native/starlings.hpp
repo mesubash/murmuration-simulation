@@ -65,9 +65,9 @@ inline Mesh makeStarlingMesh() {
     return mesh;
 }
 
-// Vertex shader: places each instance and flaps its wings. Every bird gets its own beat
-// phase from gl_InstanceID, and birds alternate bursts of flapping with short glides,
-// like real starlings.
+// Vertex shader: places each instance and flaps its wings. Every bird has its own beat
+// phase (Flock::phase), and birds alternate bursts of flapping with short glides, like
+// real starlings.
 inline const char* kBirdVS = R"(#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
@@ -79,17 +79,18 @@ uniform float lodDistance; // beyond this distance birds are scaled up to stay ~
 out float vCrowd;
 out vec3 vWorld;
 void main() {
-    // The CPU packs each bird's crowding into the unused bottom row of its matrix.
+    // The CPU packs each bird's crowding and phase into the unused bottom row of its matrix.
     mat4 m = instanceTransform;
     vCrowd = m[0].w;
+    float phase = m[1].w * 6.2831853;
     m[0].w = 0.0;
+    m[1].w = 0.0;
 
     vec3 p = vertexPosition;
     float w = vertexTexCoord.x;                 // 0 body .. 1 wing tip
-    float id = float(gl_InstanceID);
     // Bursts of flapping alternate with short glides, each bird on its own rhythm.
-    float flapping = smoothstep(-0.3, 0.3, sin(time * 0.8 + id * 1.7));
-    float beat = sin(time * 6.2831853 * 9.0 + id * 2.399 - w * 0.9);
+    float flapping = smoothstep(-0.3, 0.3, sin(time * 0.8 + phase));
+    float beat = sin(time * 6.2831853 * 9.0 + phase * 7.0 - w * 0.9);
     float angle = w * mix(0.15, 0.85 * beat, flapping); // glide: wings held in a shallow V
     float r = abs(p.x);
     p.x = sign(p.x) * r * cos(angle);           // rotate the wing about the body axis
@@ -161,7 +162,7 @@ struct Renderer {
             const Vector3 U = Vector3Add(Vector3Scale(up, c), Vector3Scale(left, s));
             Matrix& m = transforms[i];
             m.m0 = L.x; m.m1 = L.y; m.m2 = L.z; m.m3 = f.crowding[i]; // unpacked by the shader
-            m.m4 = U.x; m.m5 = U.y; m.m6 = U.z; m.m7 = 0;
+            m.m4 = U.x; m.m5 = U.y; m.m6 = U.z; m.m7 = f.phase[i];
             m.m8 = fwd.x; m.m9 = fwd.y; m.m10 = fwd.z; m.m11 = 0;
             m.m12 = f.px[i]; m.m13 = f.py[i]; m.m14 = f.pz[i]; m.m15 = 1;
         }

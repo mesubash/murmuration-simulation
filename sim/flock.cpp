@@ -56,6 +56,8 @@ Flock::Flock(int count, std::uint32_t seed, const Params& p) : params(p), wind_(
         vz[i] = params.cruiseSpeed + 0.5f * uni(rng);
         clampLength(vx[i], vy[i], vz[i], params.minSpeed, params.maxSpeed);
     }
+    phase.resize(count);
+    for (float& ph : phase) ph = 0.5f * (uni(rng) + 1.0f); // drawn last: spawn is unchanged
 
     // Predator starts off to the side, high up.
     predator.x = loopRadius(params) * 1.5f;
@@ -120,7 +122,7 @@ void Flock::step(float dt) {
 void Flock::reorderByCell() {
     const std::vector<int>& order = grid_.sortedIndices();
     const int n = size();
-    for (std::vector<float>* v : {&px, &py, &pz, &vx, &vy, &vz}) {
+    for (std::vector<float>* v : {&px, &py, &pz, &vx, &vy, &vz, &phase}) {
         scratch_.resize(n);
         for (int k = 0; k < n; ++k) scratch_[k] = (*v)[order[k]]; // gather in cell order
         v->swap(scratch_); // O(1): swaps buffers, old data becomes the next scratch

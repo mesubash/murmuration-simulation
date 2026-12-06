@@ -110,6 +110,8 @@ struct Flock {
     std::vector<float> vx, vy, vz; // velocities
     std::vector<float> ax, ay, az; // accelerations computed in the last step
     std::vector<float> crowding;   // distance to the k-th nearest neighbor (small = dense)
+    std::vector<float> phase;      // per-bird random 0..1 for renderers (wingbeat offset);
+                                   // moves with the bird when the arrays are reordered
     Predator predator;
     float time = 0.0f; // simulated seconds
 

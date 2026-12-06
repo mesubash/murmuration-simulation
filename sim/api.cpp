@@ -39,6 +39,7 @@ EMSCRIPTEN_KEEPALIVE const float* sim_ax() { return g_flock->ax.data(); }
 EMSCRIPTEN_KEEPALIVE const float* sim_ay() { return g_flock->ay.data(); }
 EMSCRIPTEN_KEEPALIVE const float* sim_az() { return g_flock->az.data(); }
 EMSCRIPTEN_KEEPALIVE const float* sim_crowding() { return g_flock->crowding.data(); }
+EMSCRIPTEN_KEEPALIVE const float* sim_phase() { return g_flock->phase.data(); }
 
 // Predator state as six floats: position then velocity.
 EMSCRIPTEN_KEEPALIVE const float* sim_predator() { return &g_flock->predator.x; }
