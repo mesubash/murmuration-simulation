@@ -113,6 +113,7 @@ in float vCrowd;
 in vec3 vWorld;
 uniform vec4 colDiffuse;
 uniform vec3 sunDir;
+uniform vec3 camPos;
 out vec4 finalColor;
 void main() {
     vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld))); // flat face normal
@@ -120,7 +121,9 @@ void main() {
     float sparse = clamp((vCrowd - 1.5) / 4.0, 0.0, 1.0); // 0 dense .. 1 sparse edge
     vec3 base = colDiffuse.rgb * (1.0 + 1.2 * sparse);
     vec3 col = base + rim * vec3(0.16, 0.08, 0.04);
-    finalColor = vec4(col, colDiffuse.a * (1.0 - 0.35 * sparse));
+    // Fade birds that brush past the camera instead of letting them fill the screen.
+    float near = smoothstep(1.5, 4.0, distance(vWorld, camPos));
+    finalColor = vec4(col, colDiffuse.a * (1.0 - 0.35 * sparse) * near);
 }
 )";
 
