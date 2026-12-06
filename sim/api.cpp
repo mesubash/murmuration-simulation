@@ -5,6 +5,7 @@
 #include <memory>
 
 #include "flock.hpp"
+#include "presets.hpp"
 
 namespace {
 std::unique_ptr<Flock> g_flock;
@@ -56,6 +57,15 @@ EMSCRIPTEN_KEEPALIVE float sim_param_get(int i) {
 }
 EMSCRIPTEN_KEEPALIVE void sim_param_set(int i, float value) {
     if (validParam(i)) g_flock->params.*kParamInfo[i].field = value;
+}
+
+// Presets: named sets of parameter values (sim/presets.hpp).
+EMSCRIPTEN_KEEPALIVE int sim_preset_count() { return kPresetCount; }
+EMSCRIPTEN_KEEPALIVE const char* sim_preset_name(int i) {
+    return i >= 0 && i < kPresetCount ? kPresets[i].name : "";
+}
+EMSCRIPTEN_KEEPALIVE void sim_preset_apply(int i) {
+    g_flock->params = presetParams(i, g_flock->size());
 }
 
 } // extern "C"
