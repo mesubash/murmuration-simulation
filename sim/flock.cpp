@@ -10,7 +10,7 @@ namespace {
 
 // Grid cell size for the k-nearest search: roughly the k-th neighbor distance in a dense
 // flock. Any value is correct; this one just keeps the search to 1-2 rings.
-constexpr float kCellSize = 2.0f;
+constexpr float kCellSize = 3.0f;
 
 // How often (in steps) birds are re-sorted in memory by grid cell.
 constexpr int kReorderEvery = 30;
@@ -28,6 +28,10 @@ void clampLength(float& x, float& y, float& z, float lo, float hi) {
     }
 }
 
+// Radius of the loops a bird at cruise speed flies around the roost: a horizontal spring
+// k*r supplies the centripetal acceleration v^2/r, so r = v / sqrt(k).
+float loopRadius(const Params& p) { return p.cruiseSpeed / std::sqrt(std::max(p.roostPull, 1e-4f)); }
+
 } // namespace
 
 Flock::Flock(int count, std::uint32_t seed, const Params& p) : params(p), wind_(seed ^ 0x9E3779B9u) {
@@ -37,21 +41,25 @@ Flock::Flock(int count, std::uint32_t seed, const Params& p) : params(p), wind_(
     std::mt19937 rng(seed);
     std::uniform_real_distribution<float> uni(-1.0f, 1.0f);
 
-    // Spawn in a cube around the roost centre.
-    const float spawn = params.bounds * 0.3f;
+    // Spawn as one compact, flat flock off to the side of the roost, all heading roughly the
+    // same way: the roost pull then turns the whole flock into wide sweeping loops.
+    const float radius = 12.0f * std::sqrt(static_cast<float>(count) / 1000.0f);
+    const float startX = 0.5f * loopRadius(params);
     for (int i = 0; i < count; ++i) {
-        px[i] = uni(rng) * spawn;
-        py[i] = params.roostHeight + uni(rng) * spawn;
-        pz[i] = uni(rng) * spawn;
-        vx[i] = uni(rng);
-        vy[i] = uni(rng) * 0.2f; // mostly horizontal
-        vz[i] = uni(rng);
+        const float r = radius * std::sqrt(0.5f * (uni(rng) + 1.0f)); // uniform over the disc
+        const float a = 3.14159265f * uni(rng);
+        px[i] = startX + r * std::cos(a);
+        py[i] = params.roostHeight + 2.0f * uni(rng);
+        pz[i] = r * std::sin(a);
+        vx[i] = 0.5f * uni(rng);
+        vy[i] = 0.1f * uni(rng);
+        vz[i] = params.cruiseSpeed + 0.5f * uni(rng);
         clampLength(vx[i], vy[i], vz[i], params.minSpeed, params.maxSpeed);
     }
 
     // Predator starts off to the side, high up.
-    predator.x = params.bounds;
-    predator.y = params.roostHeight + params.bounds * 0.5f;
+    predator.x = loopRadius(params) * 1.5f;
+    predator.y = params.roostHeight + 40.0f;
     predator.vx = -params.predatorSpeed;
 }
 
@@ -123,47 +131,76 @@ void Flock::accelerate(int i) {
     const Params& p = params;
     float fx = 0, fy = 0, fz = 0;
 
-    // ---- Flocking rules over the k nearest neighbors (topological) ----
-    const int k = std::clamp(static_cast<int>(p.neighbors), 1, kMaxNeighbors);
-    int nbr[kMaxNeighbors];
-    float d2s[kMaxNeighbors];
-    const int found = grid_.kNearest(i, px.data(), py.data(), pz.data(), k, nbr, d2s);
+    // Heading of this bird (unit vector), used for the blind angle and speed control.
+    const float speed = std::sqrt(vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
+    const float inv = speed > 1e-6f ? 1.0f / speed : 0.0f;
+    const float hx = vx[i] * inv, hy = vy[i] * inv, hz = vz[i] * inv;
 
-    if (found > 0) {
-        const float sep2 = p.sepRadius * p.sepRadius;
-        float cx = 0, cy = 0, cz = 0, alx = 0, aly = 0, alz = 0, sx = 0, sy = 0, sz = 0;
-        for (int m = 0; m < found; ++m) {
-            const int j = nbr[m];
-            cx += px[j];
-            cy += py[j];
-            cz += pz[j];
-            alx += vx[j];
-            aly += vy[j];
-            alz += vz[j];
-            // Push away along -d with magnitude 1/|d| (d / |d|^2); the guard avoids a
-            // division by zero when two birds overlap exactly.
-            if (d2s[m] < sep2 && d2s[m] > 1e-8f) {
-                sx -= (px[j] - px[i]) / d2s[m];
-                sy -= (py[j] - py[i]) / d2s[m];
-                sz -= (pz[j] - pz[i]) / d2s[m];
-            }
+    // ---- Flocking over the k nearest VISIBLE neighbors (topological) ----
+    // Starlings can't see straight behind them. Ask the grid for extra candidates, then
+    // keep the first k that are outside the rear blind cone.
+    const int k = std::clamp(static_cast<int>(p.neighbors), 1, kMaxNeighbors);
+    const int want = std::min(kMaxNeighbors, 2 * k);
+    int cand[kMaxNeighbors];
+    float candD2[kMaxNeighbors];
+    const int found = grid_.kNearest(i, px.data(), py.data(), pz.data(), want, cand, candD2);
+    // Visible if the angle between "direction to neighbor" and "backwards" exceeds half the
+    // blind angle:  dot(d, heading) > -cos(blind / 2) * |d|
+    const float cosHalfBlind = std::cos(0.5f * p.blindAngle * 0.01745329f);
+
+    float cx = 0, cy = 0, cz = 0, alx = 0, aly = 0, alz = 0, sx = 0, sy = 0, sz = 0;
+    int used = 0;
+    float lastD2 = 0.0f;
+    const float sep2 = p.sepRadius * p.sepRadius;
+    for (int m = 0; m < found && used < k; ++m) {
+        const int j = cand[m];
+        const float dx = px[j] - px[i], dy = py[j] - py[i], dz = pz[j] - pz[i];
+        const float d = std::sqrt(candD2[m]);
+        if (dx * hx + dy * hy + dz * hz < -cosHalfBlind * d) continue; // in the blind cone
+        ++used;
+        lastD2 = candD2[m];
+        cx += dx; // relative positions: no large-coordinate precision loss
+        cy += dy;
+        cz += dz;
+        alx += vx[j];
+        aly += vy[j];
+        alz += vz[j];
+        // Push away along -d with magnitude 1/|d| (d / |d|^2); the guard avoids a
+        // division by zero when two birds overlap exactly.
+        if (candD2[m] < sep2 && candD2[m] > 1e-8f) {
+            sx -= dx / candD2[m];
+            sy -= dy / candD2[m];
+            sz -= dz / candD2[m];
         }
-        const float inv = 1.0f / static_cast<float>(found);
-        // cohesion:  toward the neighbors' centre       (avgPos - myPos)
+    }
+    if (used > 0) {
+        const float invUsed = 1.0f / static_cast<float>(used);
+        // cohesion:  toward the neighbors' centre       (mean relative position)
         // alignment: toward the neighbors' mean heading (avgVel - myVel)
-        fx += p.cohesion * (cx * inv - px[i]) + p.alignment * (alx * inv - vx[i]) + p.separation * sx;
-        fy += p.cohesion * (cy * inv - py[i]) + p.alignment * (aly * inv - vy[i]) + p.separation * sy;
-        fz += p.cohesion * (cz * inv - pz[i]) + p.alignment * (alz * inv - vz[i]) + p.separation * sz;
-        crowding[i] = std::sqrt(d2s[found - 1]); // the viewer shades dense regions darker
+        fx += p.cohesion * cx * invUsed + p.alignment * (alx * invUsed - vx[i]) + p.separation * sx;
+        fy += p.cohesion * cy * invUsed + p.alignment * (aly * invUsed - vy[i]) + p.separation * sy;
+        fz += p.cohesion * cz * invUsed + p.alignment * (alz * invUsed - vz[i]) + p.separation * sz;
+        crowding[i] = std::sqrt(lastD2); // the viewer shades dense regions darker
     } else {
         crowding[i] = 1e3f; // isolated bird
     }
 
-    // ---- Roost: weak pull home, strong pull once beyond `bounds` ----
+    // ---- Cruise speed: birds speed up or slow down along their heading ----
+    const float dv = p.speedControl * (p.cruiseSpeed - speed);
+    fx += dv * hx;
+    fy += dv * hy;
+    fz += dv * hz;
+
+    // ---- Roost: horizontal pull toward the roost axis makes the flock sweep in loops ----
+    fx -= p.roostPull * px[i];
+    fz -= p.roostPull * pz[i];
+
+    // ---- Altitude: spring toward roostHeight plus damping of vertical speed. Strong
+    // vertical damping is what flattens the flock into wide, thin sheets. ----
+    fy += p.altitudePull * (p.roostHeight - py[i]) - p.altitudeDamping * vy[i];
+
+    // ---- Safety net: strong spring once far from the roost ----
     const float rx = -px[i], ry = p.roostHeight - py[i], rz = -pz[i];
-    fx += p.roostPull * rx;
-    fy += p.roostPull * ry;
-    fz += p.roostPull * rz;
     const float rd = std::sqrt(rx * rx + ry * ry + rz * rz);
     if (rd > p.bounds) {
         const float s = p.boundsStiffness * (rd - p.bounds) / rd;
@@ -218,9 +255,10 @@ void Flock::movePredator(float dt) {
         tz = centerZ_;
     } else {
         const float a = kGoldenAngle * std::floor(time / kCycle);
-        tx = std::cos(a) * p.bounds;
-        ty = p.roostHeight + 0.5f * p.bounds;
-        tz = std::sin(a) * p.bounds;
+        const float r = 1.5f * loopRadius(p);
+        tx = std::cos(a) * r;
+        ty = p.roostHeight + 40.0f;
+        tz = std::sin(a) * r;
     }
 
     // Steering = desired velocity - current velocity (Reynolds' "seek").
