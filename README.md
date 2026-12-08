@@ -4,6 +4,9 @@ A starling murmuration simulator in C++20. Tens of thousands of birds each follo
 local rules, and the swirling, folding sheets of a real murmuration emerge on their own.
 Runs natively (raylib) and in the browser (WebAssembly + Three.js).
 
+**[▶ Live demo: starling-murmuration.vercel.app](https://starling-murmuration.vercel.app)**
+(desktop Chrome, Edge, Firefox or Safari; `?n=30000` sets the bird count)
+
 ![Close-up inside the flock](assets/murmuration.gif)
 
 ![20,000 starlings at dusk](assets/screenshot.png)
@@ -94,6 +97,10 @@ Apple M4, ms per simulation step:
 - Ballerini, M. et al. (2008). *Interaction ruling animal collective behavior depends on
   topological rather than metric distance.* PNAS.
 - Bridson, R. et al. (2007). *Curl-noise for procedural fluid flow.*
+
+## Support
+
+If you enjoyed this, you can [buy me a momo](https://buymemomo.com/mesubash) 🥟
 
 ## License
 
