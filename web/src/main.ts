@@ -61,7 +61,9 @@ async function main() {
   const rig = new CameraRig(renderer.domElement);
 
   // ---- UI: view and controls, then sliders generated from the C++ parameter table ----
+  const presetNames = Array.from({ length: sim._sim_preset_count() }, (_, i) => sim.UTF8ToString(sim._sim_preset_name(i)));
   const state = {
+    preset: presetNames[0],
     view: rig.view,
     birds: startCount,
     paused: false,
@@ -71,6 +73,12 @@ async function main() {
     },
   };
   const gui = new GUI({ title: 'Murmuration' });
+  gui.add(state, 'preset', presetNames).onChange((name: string) => {
+    sim._sim_preset_apply(presetNames.indexOf(name));
+    // The C++ side changed the values; refresh the sliders to match.
+    for (let i = 0; i < sim._sim_param_count(); i++) values[sim.UTF8ToString(sim._sim_param_name(i))] = sim._sim_param_get(i);
+    params.controllers.forEach((c) => c.updateDisplay());
+  });
   const viewCtrl = gui.add(state, 'view', [...VIEWS]).onChange((v: typeof rig.view) => (rig.view = v));
   gui.add(state, 'birds', 1000, MAX_BIRDS, 1000).onFinishChange(state.reset);
   const pausedCtrl = gui.add(state, 'paused');

@@ -9,6 +9,7 @@
 
 #include "flock.hpp"
 #include "grid.hpp"
+#include "presets.hpp"
 #include "wind.hpp"
 
 namespace {
@@ -162,6 +163,25 @@ void testDefaultsWithinParamRanges() {
     std::puts("ok  default params within UI ranges");
 }
 
+// Every preset stays in the slider ranges and flies a sane flock for 20 seconds.
+void testPresets() {
+    for (int i = 0; i < kPresetCount; ++i) {
+        const Params p = presetParams(i, 1000);
+        for (const ParamInfo& info : kParamInfo) {
+            const float v = p.*info.field;
+            assert(v >= info.min && v <= info.max);
+        }
+        Flock f(1000, 5, p);
+        run(f, 1200);
+        for (int b = 0; b < f.size(); ++b) {
+            assert(std::isfinite(f.px[b]) && std::isfinite(f.vx[b]));
+            assert(f.py[b] > 0.0f);
+            assert(length(f.px[b], f.py[b] - p.roostHeight, f.pz[b]) < 2.0f * p.bounds);
+        }
+    }
+    std::puts("ok  presets within UI ranges and stable");
+}
+
 } // namespace
 
 int main() {
@@ -173,6 +193,7 @@ int main() {
     testKNearestMatchesBruteForce();
     testWindIsDivergenceFree();
     testDefaultsWithinParamRanges();
+    testPresets();
     std::puts("all tests passed");
     return 0;
 }

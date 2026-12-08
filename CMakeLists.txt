@@ -69,4 +69,8 @@ if(BUILD_VIEWER)
   endif()
   add_executable(murmuration native/main.cpp)
   target_link_libraries(murmuration PRIVATE sim raylib)
+
+  # Offscreen renderer that writes videos through ffmpeg (for READMEs, sharing).
+  add_executable(capture native/capture.cpp)
+  target_link_libraries(capture PRIVATE sim raylib)
 endif()

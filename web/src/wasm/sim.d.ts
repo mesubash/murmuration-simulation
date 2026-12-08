@@ -29,6 +29,10 @@ export interface SimModule {
   _sim_param_max(i: number): number;
   _sim_param_get(i: number): number;
   _sim_param_set(i: number, value: number): void;
+
+  _sim_preset_count(): number;
+  _sim_preset_name(i: number): number;
+  _sim_preset_apply(i: number): void;
 }
 
 export default function createSim(): Promise<SimModule>;
